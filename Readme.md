@@ -62,6 +62,9 @@ Checkout `:h coc-configuration` for how to use configurations with coc.nvim.
 
 Trigger completion in `coc-settings.json` for complete list.
 
+While recording a macro, type closing tags and attribute quotes in full.
+Automatic insertion pauses during recording because macros capture only the keys you type.
+
 ## F.A.Q
 
 Q: I can't select the complete item by `<C-n>` and `<C-p>`

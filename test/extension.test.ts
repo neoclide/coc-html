@@ -178,4 +178,34 @@ describe('coc-html extension', () => {
       await workspace.nvim.command('stopinsert')
     }
   })
+
+  for (const [name, prefix, trigger, suffix, automatic] of [
+    ['opening tags', '<li', '>', 'hello</li>', '</li>'],
+    ['closing tags', '<li>hello', '</', 'li>', 'li>'],
+    ['attribute quotes', '<li class', '=', '"example"', '""']
+  ]) {
+    it(`keeps ${name} reproducible when recording a macro`, async () => {
+      await openHtml(`macro-${name}.html`, [prefix, prefix, prefix].join('\n'))
+      await getHtmlClient()
+      const { nvim } = workspace
+      try {
+        await nvim.call('feedkeys', ['qqA' + trigger, 't'])
+        await waitForLine(prefix + trigger)
+        assert.equal(await nvim.call('reg_recording'), 'q')
+        // Give the debounced auto-insert request time to change the recorded line.
+        await new Promise(resolve => setTimeout(resolve, 350))
+        await nvim.call('feedkeys', [suffix + '\x1bqj@q', 't'])
+        await waitUntil(async () => await nvim.call('reg_recording') === '', 'Recording did not stop')
+        const expected = prefix + trigger + suffix
+        assert.deepEqual(await nvim.call('getline', [1, 2]), [expected, expected])
+
+        await nvim.call('feedkeys', ['GA' + trigger, 't'])
+        await waitUntil(async () => await nvim.call('getline', [3]) === prefix + trigger + automatic,
+          'Automatic insertion did not resume after recording')
+      } finally {
+        await nvim.command('stopinsert')
+        if (await nvim.call('reg_recording')) await nvim.call('feedkeys', ['q', 't'])
+      }
+    })
+  }
 })
