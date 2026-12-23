@@ -67,25 +67,27 @@ export function activateAutoInsertion(provider: (kind: 'autoQuote' | 'autoClose'
   function doAutoInsert(kind: 'autoQuote' | 'autoClose', document: Document, position: Position, character: string) {
     const changedtick = document.changedtick
       ;(document as any).patchChange(true)
-    timeout = setTimeout(() => {
+    // Macros record typed keys only. Recording can stop during the debounce
+    // or start while the server is preparing the snippet.
+    const recording = workspace.nvim.call('reg_recording').catch(() => true)
+    timeout = setTimeout(async () => {
       timeout = undefined
-      if (disposed) return
-      void Promise.resolve().then(() => provider(kind, document.textDocument, position)).then(text => {
-        if (!disposed && text && isEnabled[kind]) {
-          if (bufnr == document.bufnr && document.changedtick == changedtick) {
-            let end:Position = {character: position.character, line: position.line}
-            if (character === '/') {
-              let line = document.getline(position.line)
-              let next = line[position.character]
-              if (next == '>') {
-                end.character = position.character + 1
-              }
-            }
-            workspace.nvim.call('coc#_cancel', [], true)
-            snippetManager.insertSnippet(text, true, {start: position, end})
-          }
-        }
-      }, () => undefined)
+      if (await recording || disposed) return
+      let text: string
+      try {
+        text = await provider(kind, document.textDocument, position)
+        if (!text || disposed) return
+        if (!await workspace.nvim.eval("empty(reg_recording()) && mode() =~# '^[iR]'")) return
+      } catch {
+        return
+      }
+      if (disposed || !isEnabled[kind] || bufnr !== document.bufnr || document.changedtick !== changedtick) return
+      const end = { ...position }
+      if (character === '/' && document.getline(position.line)[position.character] === '>') {
+        end.character++
+      }
+      workspace.nvim.call('coc#_cancel', [], true)
+      snippetManager.insertSnippet(text, true, {start: position, end})
     }, 100)
   }
 }
